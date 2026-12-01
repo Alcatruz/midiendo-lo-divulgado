@@ -1,0 +1,9 @@
+metrica,valor
+N,15895
+Acuerdo simple (%),85.1
+Kappa de Cohen,0.734
+Alpha de Krippendorff,0.733
+F1 macro,0.773
+F1 OPACO,0.902
+F1 PARCIAL,0.834
+F1 TRANSPARENTE,0.583

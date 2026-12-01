@@ -1,0 +1,18 @@
+# Datos: no se publican. Se conservan las carpetas para que los scripts
+# encuentren cada archivo en su lugar.
+datos/*/*
+!datos/*/.gitkeep
+
+# Claves de las API
+.Renviron
+.env
+
+# R y RStudio
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Otros
+.DS_Store
+Thumbs.db

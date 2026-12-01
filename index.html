@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midiendo lo divulgado</title>
+<meta name="description" content="Cómo clasificar los registros de lobby según cuánto informan, con un prompt, dos modelos de lenguaje y R. Paso a paso, con el código y el prompt completo.">
+<meta name="author" content="Daniel Alcatruz">
+<meta property="og:title" content="Midiendo lo divulgado">
+<meta property="og:description" content="Un instrumento para medir cuánto informan los registros de lobby, aplicado al Congreso de Chile, 2014-2025.">
+<meta property="og:type" content="article">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --s1: #2a78d6;
+  --link: #1c5cab;
+  --c-opaco: #a3a29b;
+  --c-parcial: #86b6ef;
+  --c-transparente: #1c5cab;
+  --code-bg: #f1f0ec;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --s1: #3987e5;
+    --link: #86b6ef;
+    --c-opaco: #6f6e69;
+    --c-parcial: #2f6fbf;
+    --c-transparente: #86b6ef;
+    --code-bg: #141413;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255, 255, 255, 0.10);
+  --s1: #3987e5;
+  --link: #86b6ef;
+  --c-opaco: #6f6e69;
+  --c-parcial: #2f6fbf;
+  --c-transparente: #86b6ef;
+  --code-bg: #141413;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 19px;
+  line-height: 1.6;
+}
+main { padding: 0 16px 64px; }
+.col { max-width: 680px; margin: 0 auto; }
+.ancho { max-width: 920px; margin: 0 auto; }
+
+header.cabecera { padding: 56px 0 8px; }
+.antetitulo {
+  font-family: var(--sans); font-size: 13px; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted); margin: 0 0 12px;
+}
+h1 {
+  font-family: var(--sans); font-weight: 700; font-size: clamp(36px, 7vw, 52px);
+  line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 16px; text-wrap: balance;
+}
+.bajada { font-size: 21px; line-height: 1.45; color: var(--ink-2); margin: 0 0 20px; text-wrap: pretty; }
+.firma { font-family: var(--sans); font-size: 14px; color: var(--muted); margin: 0; }
+.firma a { color: var(--ink-2); }
+
+h2 {
+  font-family: var(--sans); font-size: 24px; line-height: 1.25; font-weight: 700;
+  margin: 56px 0 12px; letter-spacing: -0.005em;
+}
+h2 .paso { color: var(--muted); font-weight: 600; margin-right: 6px; }
+h3 { font-family: var(--sans); font-size: 17px; font-weight: 700; margin: 32px 0 8px; }
+p { margin: 0 0 18px; text-wrap: pretty; }
+a { color: var(--link); text-underline-offset: 2px; }
+
+.recuadro {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+  padding: 18px 22px; margin: 28px 0; font-size: 17px; line-height: 1.55;
+}
+.recuadro p:last-child { margin-bottom: 0; }
+
+code {
+  font-family: var(--mono); font-size: 0.84em; background: var(--code-bg);
+  border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px;
+}
+pre {
+  font-family: var(--mono); font-size: 13.5px; line-height: 1.55;
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 16px; margin: 20px 0 26px; overflow-x: auto; color: var(--ink);
+}
+pre code { font-size: inherit; background: none; border: 0; padding: 0; }
+pre.prompt { white-space: pre-wrap; max-height: 520px; overflow-y: auto; font-size: 13px; }
+.archivo { font-family: var(--sans); font-size: 13px; color: var(--muted); margin: -16px 0 24px; }
+
+figure, figure.col, figure.ancho { margin: 32px auto 36px; }
+.grafico {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 8px 4px; overflow: hidden;
+}
+.lienzo { width: 100%; }
+figcaption {
+  font-family: var(--sans); font-size: 14px; line-height: 1.5; color: var(--ink-2);
+  margin: 10px 4px 0; max-width: 680px;
+}
+figcaption b { color: var(--ink); }
+
+.tabla-envoltura {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  overflow-x: auto;
+}
+table { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 14px; }
+th, td { padding: 9px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--grid); }
+th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.texto { color: var(--ink); line-height: 1.45; }
+.cat { font-weight: 700; white-space: nowrap; }
+.punto { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 7px; vertical-align: 0; }
+
+table.matriz { table-layout: fixed; }
+table.matriz th, table.matriz td { text-align: center; vertical-align: middle; border-bottom: 0; }
+table.matriz td.celda {
+  border: 3px solid var(--surface); padding: 16px 6px; font-size: 15px; line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+table.matriz td.celda b { display: block; font-size: 18px; }
+table.matriz th.fila { text-align: right; padding-right: 14px; color: var(--ink-2); font-size: 12.5px; }
+table.matriz th.eje { color: var(--ink); font-size: 13px; }
+
+ul.notas, ol.pasos { padding-left: 22px; font-size: 16px; line-height: 1.55; color: var(--ink-2); }
+ul.notas li, ol.pasos li { margin-bottom: 8px; }
+.ref { font-size: 16px; line-height: 1.55; color: var(--ink-2); padding-left: 2em; text-indent: -2em; margin-bottom: 10px; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 48px 0 0; }
+footer { font-family: var(--sans); font-size: 13px; color: var(--muted); padding: 20px 0 0; }
+
+@media (max-width: 600px) {
+  body { font-size: 17.5px; }
+  header.cabecera { padding-top: 36px; }
+  .bajada { font-size: 19px; }
+  h2 { font-size: 21px; margin-top: 44px; }
+  .grafico { padding: 8px 2px 2px; border-radius: 8px; }
+  .recuadro { padding: 14px 16px; }
+  table { font-size: 13px; }
+  th, td { padding: 8px 6px; }
+  th { font-size: 11.5px; }
+  pre { font-size: 12.5px; padding: 12px; }
+  table.matriz td.celda { padding: 12px 2px; font-size: 12.5px; }
+  table.matriz td.celda b { font-size: 15px; }
+  table.matriz th.fila { padding-right: 6px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="cabecera col">
+  <p class="antetitulo">Lobby · Congreso Nacional · Método</p>
+  <h1>Midiendo lo divulgado</h1>
+  <p class="bajada">Cómo clasificar los registros de lobby según cuánto informan, con un prompt, dos modelos de lenguaje y R. El paso a paso, con el código y el prompt completo.</p>
+  <p class="firma"><a href="https://github.com/Alcatruz">Daniel Alcatruz</a> · 1 de diciembre de 2026</p>
+</header>
+
+<article>
+<div class="col">
+  <p>Desde 2014 los parlamentarios chilenos deben registrar cada audiencia de lobby e indicar la materia tratada. La Ley 20.730 pide que esa materia se registre «con referencia específica a la decisión que se pretende obtener» (art. 8). En la práctica, el campo es un texto libre y basta escribir «reunión de trabajo» o «temas de interés» para cumplir con la obligación sin que el registro diga nada.</p>
+
+  <p>Los índices de regulación del lobby (el CPI Hired Guns Index, los indicadores de la OCDE o el FOCAL) evalúan cuán exigente es cada ley, pero no lo que esa ley produce. Este instrumento mira el otro lado: lo que dice cada registro. Aplicado a las 15.895 audiencias registradas en el Congreso entre 2014 y 2025, encuentra que nueve de cada diez no cumplen lo que pide la ley.</p>
+
+  <p>Esta página explica cómo se construyó, paso a paso, con el código en R que está en el <a href="https://github.com/Alcatruz/midiendo-lo-divulgado">repositorio</a>. Los datos no están publicados, pero las carpetas sí, con cada archivo en el lugar donde los scripts lo buscan.</p>
+
+  <h2>Qué se mide</h2>
+  <p>Si se toma en serio el artículo 8, a cada registro hay que preguntarle dos cosas. Primero, <b>qué</b>: si dice sobre qué norma o decisión se quiere influir (un proyecto de ley, una indicación, un decreto, un reglamento). Segundo, <b>en qué dirección</b>: si dice qué se busca con ella, que se apruebe, que se modifique, que se rechace o que se incluya algo.</p>
+  <p>Cuando el registro no responde ninguna de las dos es opaco, cuando responde una es parcial y cuando responde ambas es transparente. Con decir «reforma tributaria» sabemos de qué se habló, pero no qué quería quien pidió la reunión.</p>
+</div>
+
+<figure class="col">
+  <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th>Categoría</th><th>¿Qué?</th><th>¿En qué dirección?</th><th>Ejemplo</th></tr></thead>
+      <tbody>
+        <tr><td class="cat"><span class="punto" style="background:var(--c-opaco)"></span>Opaco</td><td>No</td><td>No</td><td class="texto">«Reunión de trabajo»</td></tr>
+        <tr><td class="cat"><span class="punto" style="background:var(--c-parcial)"></span>Parcial</td><td>Sí</td><td>No</td><td class="texto">«Proyecto de ley de reforma tributaria»</td></tr>
+        <tr><td class="cat"><span class="punto" style="background:var(--c-transparente)"></span>Transparente</td><td>Sí</td><td>Sí</td><td class="texto">«Apoyo a las indicaciones del proyecto de ley X para incluir exenciones al sector agrícola»</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figcaption><b>Tabla 1.</b> Las tres categorías del instrumento. Un registro parcial también puede decir la dirección sin nombrar la norma, aunque es poco frecuente. Elaboración propia a partir de la Ley 20.730, art. 8.</figcaption>
+</figure>
+
+<div class="col">
+  <p>Con registros de 13 palabras de mediana no sirven los modelos de tópicos ni el análisis de sentimiento, y un diccionario de términos difícilmente distingue entre «proyecto de ley de pesca» (parcial) y «se solicita apoyo al proyecto de ley de pesca» (transparente). Un clasificador supervisado podría aprender esa diferencia, pero para entrenarlo haría falta la base etiquetada que el instrumento busca producir. Por eso la clasificación la hace un modelo de lenguaje, al que se le entregan instrucciones y nueve ejemplos (<i>few-shot prompting</i>).</p>
+
+  <h2>El recorrido</h2>
+  <p>Los scripts se corren desde la raíz del proyecto, en este orden. Cada uno explica al inicio qué lee, qué decide y qué escribe.</p>
+</div>
+
+<figure class="col">
+  <div class="tabla-envoltura">
+    <table>
+      <thead><tr><th>Script</th><th>Qué hace</th><th>Escribe</th></tr></thead>
+      <tbody>
+        <tr><td><code>01_corpus.R</code></td><td class="texto">Quita duplicados y cuenta palabras</td><td><code>corpus.rds</code></td></tr>
+        <tr><td><code>02_clasificar_gemini.R</code></td><td class="texto">Clasifica cada materia con Gemini 2.5 Flash Lite</td><td><code>gemini_respuestas.csv</code></td></tr>
+        <tr><td><code>03_clasificar_gpt4o.R</code></td><td class="texto">Repite la clasificación con GPT-4o</td><td><code>gpt4o_respuestas.csv</code></td></tr>
+        <tr><td><code>04_unir.R</code></td><td class="texto">Une las dos clasificaciones</td><td><code>clasificaciones.rds</code></td></tr>
+        <tr><td><code>05_validacion.R</code></td><td class="texto">Distribución, acuerdo entre modelos y largo de los registros</td><td>tablas en <code>resultados/</code></td></tr>
+        <tr><td><code>06_figuras.R</code></td><td class="texto">Figuras del artículo</td><td>figuras en <code>resultados/</code></td></tr>
+        <tr><td><code>07_pagina.R</code></td><td class="texto">Agregados que dibuja esta página</td><td><code>pagina.js</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <figcaption><b>Tabla 2.</b> Scripts del repositorio, en la carpeta <code>R/</code>. Los tres primeros escriben en <code>datos/procesados/</code>, que no se publica.</figcaption>
+</figure>
+
+<div class="col">
+  <h2><span class="paso">1</span>Armar el corpus</h2>
+  <p>La base original tiene 15.948 audiencias de lobby registradas en el Congreso entre 2014 y 2025, una por fila, en <code>datos/originales/</code>. Hay 53 que repiten fecha, parlamentario, lobbista y materia, y se quedan fuera. El corpus queda en 15.895 audiencias y la materia tiene una mediana de 13 palabras.</p>
+<pre><code>corpus &lt;- audiencias %&gt;%
+  distinct(fecha, sujeto_pasivo, lobbista_representado, materia,
+           .keep_all = TRUE) %&gt;%
+  mutate(palabras = str_count(materia, "\\S+"))</code></pre>
+
+  <h2><span class="paso">2</span>El prompt</h2>
+  <p>El prompt sigue lo que recomienda la literatura sobre clasificación de conceptos políticos con <i>codebooks</i>: una definición precisa de cada categoría, aclaraciones para los casos de frontera y ejemplos (Halterman y Keith, 2025). Parte por el estándar legal, define las dos preguntas, describe cada categoría con sus indicadores y agrega cuatro reglas. La primera resume el instrumento (ambas preguntas, transparente; una, parcial; ninguna, opaco). Las otras advierten que un texto largo puede ser opaco, que un boletín sin dirección es parcial y que un registro con varios temas se clasifica por el más bajo.</p>
+  <p>Termina con nueve ejemplos tomados del propio corpus, tres por categoría, y pide la respuesta en JSON. Además del nivel, el prompt pide el alcance del beneficio (colectivo, individual o indeterminado) y la categoría de decisión del artículo 5, que no se usan en la validación.</p>
+<pre class="prompt" tabindex="0"># Clasificación de Calidad del Campo "Materia" - Registros de Lobby Chile
+
+Eres un evaluador de calidad informativa del campo "materia" en registros de audiencias de lobby.
+
+## ESTÁNDAR LEGAL
+
+La Ley N° 20.730 (Art. 8°) exige que el registro indique:
+&gt; "Materia tratada con **referencia específica a la decisión que se pretende obtener**, en relación al artículo 5°"
+
+Esto significa que el registro debe responder DOS preguntas:
+1. **¿QUÉ?** - ¿Sobre qué tema, legislación o programa específico se trata?
+2. **¿EN QUÉ DIRECCIÓN?** - ¿Qué se busca? (adopción, modificación, eliminación, aprobación, rechazo, etc.)
+
+El Art. 5° regula decisiones sobre:
+1. Actos normativos (leyes, decretos, reglamentos, resoluciones)
+2. Decisiones del Congreso (acuerdos, declaraciones, votaciones)
+3. Contratos y licitaciones
+4. Políticas, planes y programas públicos
+
+---
+
+## DIMENSIÓN 1: CALIDAD INFORMATIVA
+
+### OPACO
+No se puede identificar NI el instrumento específico NI la dirección buscada.
+
+**Indicadores:**
+- Solo tema o área: "Educación", "Salud", "Permisología"
+- Frases protocolares: "Presentación institucional", "Reunión de coordinación"
+- Verbos vagos: "Tratar temas de...", "Abordar aspectos...", "Conversar sobre..."
+- Describe situación sin decisión: "Situación de pacientes...", "Problemática del sector..."
+
+---
+
+### PARCIAL
+Se identifica el instrumento O el tema específico, pero NO la dirección/decisión concreta.
+
+**Indicadores:**
+- "Proyecto de ley de [tema]" sin decir qué se busca
+- "Modificación Ley [número]" sin decir QUÉ modificar
+- "Posición/opinión/inquietudes sobre..." + instrumento específico
+- Boletín sin indicar decisión
+
+---
+
+### TRANSPARENTE
+Se identifica QUÉ instrumento específico Y EN QUÉ DIRECCIÓN se busca influir.
+
+**Estructura:** [VERBO/DIRECCIÓN] + [INSTRUMENTO ESPECÍFICO] + [ASPECTO CONCRETO]
+
+**Verbos válidos:** aprobar, modificar, rechazar, incluir, incorporar, eliminar, impedir, obtener, rebajar
+
+---
+
+## DIMENSIÓN 2: ALCANCE DEL BENEFICIO
+
+- **COLECTIVO**: Afecta a sector, gremio, grupo amplio o sociedad
+- **INDIVIDUAL**: Beneficio para empresa, persona o caso particular
+- **INDETERMINADO**: No se puede inferir
+
+---
+
+## REGLAS
+
+1. **Test QUÉ + DIRECCIÓN**: Ambos → TRANSPARENTE | Solo uno → PARCIAL | Ninguno → OPACO
+2. **Extensión ≠ Calidad**: Texto largo puede ser OPACO
+3. **Boletín sin dirección** = PARCIAL
+4. **Múltiples temas**: Clasifica por el MÁS BAJO
+
+---
+
+## OUTPUT (JSON)
+
+```json
+{
+  "nivel": "OPACO|PARCIAL|TRANSPARENTE",
+  "alcance": "COLECTIVO|INDIVIDUAL|INDETERMINADO",
+  "categoria_art5": "1|2|3|4|NO_IDENTIFICABLE",
+  "justificacion": "Máximo 20 palabras"
+}
+```
+
+---
+
+## EJEMPLOS
+
+### OPACO
+
+**Materia:** "Permisología."
+```json
+{
+  "nivel": "OPACO",
+  "alcance": "INDETERMINADO",
+  "categoria_art5": "NO_IDENTIFICABLE",
+  "justificacion": "Solo tema genérico. Sin instrumento ni dirección."
+}
+```
+
+**Materia:** "Tratar aspectos relativos a la reforma tributaria."
+```json
+{
+  "nivel": "OPACO",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "NO_IDENTIFICABLE",
+  "justificacion": "Verbo vago 'tratar aspectos' sobre tema amplio."
+}
+```
+
+**Materia:** "Presentar la preocupación de pacientes, funcionarios de la salud y prestadores en relación con la situación que vive actualmente el ecosistema de diálisis en Chile."
+```json
+{
+  "nivel": "OPACO",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "NO_IDENTIFICABLE",
+  "justificacion": "Presenta situación pero no solicita decisión específica."
+}
+```
+
+---
+
+### PARCIAL
+
+**Materia:** "Proyecto de ley de regularización de procedimientos estéticos."
+```json
+{
+  "nivel": "PARCIAL",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "1",
+  "justificacion": "Instrumento identificado pero sin indicar qué decisión se busca."
+}
+```
+
+**Materia:** "Ley de Presupuestos 2024"
+```json
+{
+  "nivel": "PARCIAL",
+  "alcance": "INDETERMINADO",
+  "categoria_art5": "1",
+  "justificacion": "Instrumento específico pero sin partida ni decisión concreta."
+}
+```
+
+**Materia:** "Plantear nuestras inquietudes entorno al Proyecto de Ley Sernac Te Protege"
+```json
+{
+  "nivel": "PARCIAL",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "1",
+  "justificacion": "Proyecto específico pero 'inquietudes' no es decisión."
+}
+```
+
+---
+
+### TRANSPARENTE
+
+**Materia:** "Propuesta de modificación al reglamento sanitario de los alimentos en materia de edulcorantes"
+```json
+{
+  "nivel": "TRANSPARENTE",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "1",
+  "justificacion": "Acción + instrumento específico + materia concreta (edulcorantes)."
+}
+```
+
+**Materia:** "INCORPORACION NUTRICIONISTAS AL CODIGO SANITARIO"
+```json
+{
+  "nivel": "TRANSPARENTE",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "1",
+  "justificacion": "Acción (incorporar) + profesión + instrumento específico."
+}
+```
+
+**Materia:** "Discutir un proyecto que le entregamos a FONASA y que busca mayor equidad y rebajar en 80-90% el gasto de bolsillo de las mujeres al momento de adquirir implantes anticonceptivos subdérmicos."
+```json
+{
+  "nivel": "TRANSPARENTE",
+  "alcance": "COLECTIVO",
+  "categoria_art5": "4",
+  "justificacion": "Decisión cuantificada (rebajar 80-90%) + objeto específico."
+}
+```</pre>
+  <p class="archivo">Archivo: <a href="https://github.com/Alcatruz/midiendo-lo-divulgado/blob/main/prompt/prompt_calidad_materia_v7.txt"><code>prompt/prompt_calidad_materia_v7.txt</code></a></p>
+
+  <h2><span class="paso">3</span>Clasificar con Gemini</h2>
+  <p>La clasificación principal se hizo con Gemini 2.5 Flash Lite, de Google, desde R con el paquete <a href="https://github.com/jhk0530/gemini.R">gemini.R</a>. La clave de la API va en un archivo <code>.Renviron</code> que no se sube al repositorio (hay un <code>.Renviron.example</code> para copiar). Cada materia se envía sola, con el prompt completo antes y la temperatura en 0, para que el modelo responda siempre lo más probable.</p>
+<pre><code>clasificar_gemini &lt;- function(materia) {
+  prompt_completo &lt;- paste0(
+    PROMPT,
+    "\n\n---\n\n",
+    "Clasifica la siguiente materia:\n\n",
+    "Materia: ", materia
+  )
+  respuesta &lt;- gemini(prompt = prompt_completo,
+                      model = "2.5-flash-lite",
+                      temperature = 0)
+  leer_json(respuesta)   # nivel, alcance, categoria_art5, justificacion
+}</code></pre>
+  <p>Como el modelo lee cada registro por separado, al número quince mil le aplica el mismo criterio que al primero, cosa que difícilmente logra una persona que codifica durante semanas. A veces el modelo envuelve el JSON entre <code>```json</code> y <code>```</code>, y por eso <code>leer_json()</code> lo extrae antes de leerlo. El script hace una pausa de 2 segundos entre llamadas, guarda cada 100 casos y, si se corta, al volver a correrlo sigue desde donde quedó.</p>
+
+  <h2><span class="paso">4</span>Repetir con GPT-4o</h2>
+  <p>Si la clasificación captura diferencias reales y no rarezas de un modelo, otro modelo, desarrollado por otra empresa, debiese llegar a lo mismo con el mismo prompt. Por eso se clasificó el corpus completo una segunda vez con GPT-4o, de OpenAI, también con temperatura 0. Aquí el prompt va como mensaje de sistema y la materia como mensaje de usuario, con <code>httr</code>:</p>
+<pre><code>cuerpo &lt;- list(
+  model = "gpt-4o",
+  temperature = 0,
+  messages = list(
+    list(role = "system", content = PROMPT),
+    list(role = "user",
+         content = paste0("Clasifica la siguiente materia:\n\nMateria: ", materia))
+  )
+)
+POST("https://api.openai.com/v1/chat/completions",
+     add_headers(Authorization = paste("Bearer", OPENAI_API_KEY)),
+     body = toJSON(cuerpo, auto_unbox = TRUE), encode = "raw")</code></pre>
+  <p>La idea de usar dos modelos para imitar el rol de varios codificadores viene de Liu y Shi (2024). Si la API responde que se superó el límite de solicitudes, el script espera 30 segundos y reintenta. Las audiencias que quedan sin respuesta válida se vuelven a pedir al correrlo de nuevo.</p>
+
+  <h2><span class="paso">5</span>Unir las dos clasificaciones</h2>
+  <p>Una respuesta es válida si el nivel es opaco, parcial o transparente. En el caso de Gemini se exige, además, que el alcance sea uno de los tres permitidos. GPT-4o respondió bien en todas. Gemini no lo hizo en tres audiencias: una cuya materia es solo un punto y dos que plantean asuntos personales (la venta de un departamento y la postulación de un familiar a la Escuela Naval). Esas tres se codificaron a mano como opacas, igual que las clasifica GPT-4o.</p>
+
+  <h2><span class="paso">6</span>Validar</h2>
+  <p>La validación que se presenta aquí no usa una codificación humana de referencia y se apoya en dos criterios. El primero es de constructo. Un registro transparente tiene que nombrar la norma y la dirección, así que debiese ser más largo que uno opaco. El largo no está en las instrucciones del modelo, de modo que si las categorías se ordenan por largo es una señal de que el instrumento mide lo que pretende.</p>
+</div>
+
+<figure class="ancho">
+  <div class="grafico"><div id="fig-palabras" class="lienzo" role="img" aria-label="Distribución del número de palabras por registro según categoría, para Gemini y GPT-4o"></div></div>
+  <figcaption><b>Figura 1.</b> Número de registros según sus palabras, por categoría (filas) y modelo (columnas). La línea punteada marca la mediana, calculada con todos los registros. El eje se corta en 100 palabras.</figcaption>
+</figure>
+
+<div class="col">
+  <p>Se cumple solo en parte. Los registros transparentes tienen una mediana de 28 palabras con ambos modelos, más del doble que los opacos (11 con Gemini y 12 con GPT-4o), pero los parciales casi no se distinguen de estos últimos (12 con ambos). El largo, además, no sustituye a la calidad. Hay registros breves que son transparentes («apoyo PdL xxxx») y registros largos que no dicen nada.</p>
+  <p>El segundo criterio es si el resultado se mantiene al cambiar de modelo. Gilardi, Alizadeh y Kubli (2023) muestran que el acuerdo entre codificaciones de un LLM supera al de codificadores humanos entrenados, y aquí se usa la misma lógica: si dos modelos de empresas distintas llegan a la misma clasificación con el mismo prompt, es poco probable que el resultado dependa de uno de ellos.</p>
+</div>
+
+<figure class="col">
+  <div class="tabla-envoltura">
+    <table id="tabla-confiabilidad">
+      <thead><tr><th>Métrica</th><th class="num">Valor</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <figcaption><b>Tabla 3.</b> Acuerdo entre Gemini 2.5 Flash Lite y GPT-4o sobre el corpus completo. El F1 de cada categoría es la media armónica de precisión y exhaustividad, tomando a uno de los modelos como referencia (el valor no cambia si se invierten).</figcaption>
+</figure>
+
+<div class="col">
+  <p>El acuerdo simple es de 85,1%, con un Kappa de Cohen de 0,734 y un Alpha de Krippendorff de 0,733, un acuerdo sustancial. Pero no es igual en todas las categorías. Es alto en los registros opacos, porque reconocer que un registro no menciona norma ni dirección es relativamente fácil, y baja en los parciales y, sobre todo, en los transparentes.</p>
+</div>
+
+<figure class="col">
+  <div class="tabla-envoltura">
+    <table class="matriz" id="tabla-matriz" aria-label="Clasificación de GPT-4o según la categoría asignada por Gemini">
+      <thead>
+        <tr><th></th><th class="eje" colspan="3">Gemini 2.5 Flash Lite</th></tr>
+        <tr><th class="fila eje">GPT-4o</th><th>Opaco</th><th>Parcial</th><th>Transparente</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <figcaption><b>Figura 2.</b> Clasificación de GPT-4o según la categoría asignada por Gemini. Cada columna suma 100%: de los registros que Gemini clasifica como opacos, GPT-4o clasifica igual al 97,4%.</figcaption>
+</figure>
+
+<div class="col">
+  <p>Una explicación obvia del desacuerdo sería que los registros cortos son ambiguos. La Figura 3 la descarta: incluso en los registros más largos, que debiesen ser los menos ambiguos, el acuerdo sobre la categoría transparente no supera el 50%. Pareciera, más bien, que los dos modelos no entienden exactamente lo mismo por dirección de la influencia, y que uno es más exigente que el otro al decidir si un registro la explicita.</p>
+</div>
+
+<figure class="ancho">
+  <div class="grafico"><div id="fig-acuerdo" class="lienzo" role="img" aria-label="Porcentaje de acuerdo entre Gemini y GPT-4o según el número de palabras del registro y la categoría de Gemini"></div></div>
+  <figcaption><b>Figura 3.</b> Porcentaje de registros en que GPT-4o coincide con Gemini, según el número de palabras de la materia y la categoría que asigna Gemini. El tamaño del punto indica el número de registros.</figcaption>
+</figure>
+
+<div class="col">
+  <p>Por eso no todas las cifras que entrega el instrumento son igual de confiables. La proporción de opacos es robusta. La de transparentes conviene leerla como un mínimo y no como una estimación puntual.</p>
+
+  <h2>Lo que muestra el Congreso</h2>
+  <p>Aplicado a todo el corpus, el instrumento clasifica el 49,5% de los registros como opacos, el 40,3% como parciales y el 10,2% como transparentes. El 89,8% no satisface el estándar del artículo 8 de la Ley 20.730, y la mitad no responde ninguna de las dos preguntas.</p>
+</div>
+
+<figure class="col">
+  <div class="tabla-envoltura">
+    <table id="tabla-distribucion">
+      <thead><tr><th>Categoría</th><th class="num">Registros</th><th class="num">Porcentaje</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <figcaption><b>Tabla 4.</b> Registros de audiencias de lobby del Congreso Nacional, 2014-2025, según la categoría que asigna Gemini 2.5 Flash Lite.</figcaption>
+</figure>
+
+<div class="col">
+  <h2>Para usarlo en otro registro</h2>
+  <p>El prompt fue escrito para registros en español y para el estándar de la Ley 20.730. Para aplicarlo en otro país o en otro registro basta con ajustar el estándar legal, las categorías y los ejemplos a lo que exige esa ley, sin etiquetar a mano miles de registros. El resto del código no cambia: el corpus necesita solo un identificador y el texto, y los scripts 02 a 07 funcionan igual con otro prompt.</p>
+  <p>El instrumento depende del modelo. Por eso se informa la versión exacta y el prompt completo, aunque es probable que versiones futuras no reproduzcan los resultados de manera idéntica. Y no reemplaza a un codificador humano, porque ambos modelos se entrenaron en parte con los mismos textos y nada impide que compartan sesgos. El paso siguiente es contrastar los resultados con una muestra de registros codificada a mano por dos personas.</p>
+
+  <h3>Datos, código y decisiones</h3>
+  <ul class="notas">
+    <li>Registros de audiencias de lobby publicados por el Congreso Nacional de Chile entre 2014 y 2025, en <code>datos/originales/audiencias_lobby_2014_2025_from_wpcongress.rds</code> (15.948 audiencias). La base no se publica en el repositorio.</li>
+    <li>Se eliminan 53 audiencias que repiten fecha, parlamentario, lobbista y materia, y se conserva la primera. El corpus queda en 15.895.</li>
+    <li>Las palabras se cuentan como secuencias de caracteres separadas por espacios.</li>
+    <li>Gemini 2.5 Flash Lite (<code>"2.5-flash-lite"</code> en gemini.R) y GPT-4o (<code>"gpt-4o"</code> en la API de OpenAI), ambos con temperatura 0 y el prompt <code>prompt_calidad_materia_v7.txt</code>.</li>
+    <li>Tres audiencias sin respuesta válida de Gemini (A7151, A6506 y A15104) se codificaron a mano como opacas. GPT-4o las clasifica igual.</li>
+    <li>El acuerdo se calcula sobre las 15.895 audiencias. El Kappa y el Alpha se obtienen con el paquete <code>irr</code>.</li>
+    <li>Esta página solo publica conteos y porcentajes, que arma <code>R/07_pagina.R</code>. Las materias de los ejemplos son las que trae el propio prompt.</li>
+    <li>El código está en el <a href="https://github.com/Alcatruz/midiendo-lo-divulgado">repositorio</a>.</li>
+  </ul>
+
+  <h3>Referencias</h3>
+  <p class="ref">Brown, T. B., Mann, B., Ryder, N., Subbiah, M., Kaplan, J., Dhariwal, P., … y Amodei, D. (2020). Language models are few-shot learners. <i>Advances in Neural Information Processing Systems, 33</i>, 1877–1901.</p>
+  <p class="ref">Fox, J. (2007). The uncertain relationship between transparency and accountability. <i>Development in Practice, 17</i>(4–5), 663–671.</p>
+  <p class="ref">Gilardi, F., Alizadeh, M. y Kubli, M. (2023). ChatGPT outperforms crowd workers for text-annotation tasks. <i>Proceedings of the National Academy of Sciences, 120</i>(30), e2305016120. <a href="https://doi.org/10.1073/pnas.2305016120">https://doi.org/10.1073/pnas.2305016120</a></p>
+  <p class="ref">Halterman, A. y Keith, K. A. (2025). Codebook LLMs: Evaluating LLMs as measurement tools for political science concepts. <i>Political Analysis</i>. <a href="https://doi.org/10.1017/pan.2025.10017">https://doi.org/10.1017/pan.2025.10017</a></p>
+  <p class="ref">Lacy-Nichols, J., Baradar, H., Crosbie, E. y Cullerton, K. (2024). Lobbying in the sunlight: A scoping review of frameworks to measure the accessibility of lobbying disclosures. <i>International Journal of Health Policy and Management, 13</i>, 8497. <a href="https://doi.org/10.34172/ijhpm.8497">https://doi.org/10.34172/ijhpm.8497</a></p>
+  <p class="ref">Ley 20.730 de 2014. Regula el lobby y las gestiones que representen intereses particulares ante las autoridades y funcionarios. Diario Oficial, 8 de marzo de 2014.</p>
+  <p class="ref">Liu, M. y Shi, G. (2024). Enhancing LLM-based text classification in political science: Automatic prompt optimization and dynamic exemplar selection for few-shot learning. <i>arXiv</i>. <a href="https://doi.org/10.48550/arXiv.2409.01466">https://doi.org/10.48550/arXiv.2409.01466</a></p>
+  <hr>
+  <footer>Daniel Alcatruz · 2026</footer>
+</div>
+</article>
+</main>
+<script src="resultados/pagina.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var D = window.INSTRUMENTO;
+  if (!D) return;
+
+  var NIVELES = ["OPACO", "PARCIAL", "TRANSPARENTE"];
+  var NOMBRE = { OPACO: "Opaco", PARCIAL: "Parcial", TRANSPARENTE: "Transparente" };
+  var VAR = { OPACO: "--c-opaco", PARCIAL: "--c-parcial", TRANSPARENTE: "--c-transparente" };
+
+  function num(x, d) { return x.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+  function entero(x) { return x.toLocaleString("es-CL"); }
+  function celda(tr, texto, clase) {
+    var td = document.createElement("td");
+    if (clase) td.className = clase;
+    td.textContent = texto;
+    tr.appendChild(td);
+    return td;
+  }
+
+  // Tabla 3: confiabilidad -----------------------------------------------------
+  var cuerpo = document.querySelector("#tabla-confiabilidad tbody");
+  D.confiabilidad.forEach(function (m) {
+    var tr = document.createElement("tr");
+    var nombre = m.metrica.replace("F1 OPACO", "F1 opaco").replace("F1 PARCIAL", "F1 parcial")
+                          .replace("F1 TRANSPARENTE", "F1 transparente").replace(" (%)", "");
+    celda(tr, nombre, "texto");
+    var v = m.metrica === "N" ? entero(m.valor)
+          : m.metrica.indexOf("(%)") > -1 ? num(m.valor, 1) + "%"
+          : num(m.valor, 3);
+    celda(tr, v, "num");
+    cuerpo.appendChild(tr);
+  });
+
+  // Tabla 4: distribución ------------------------------------------------------
+  cuerpo = document.querySelector("#tabla-distribucion tbody");
+  D.distribucion.forEach(function (d) {
+    var tr = document.createElement("tr");
+    var td = celda(tr, "", "cat");
+    var p = document.createElement("span");
+    p.className = "punto";
+    p.style.background = "var(" + VAR[d.nivel] + ")";
+    td.appendChild(p);
+    td.appendChild(document.createTextNode(NOMBRE[d.nivel]));
+    celda(tr, entero(d.n), "num");
+    celda(tr, num(d.porcentaje, 1) + "%", "num");
+    cuerpo.appendChild(tr);
+  });
+
+  // Figura 2: matriz de confusión como tabla -----------------------------------
+  cuerpo = document.querySelector("#tabla-matriz tbody");
+  NIVELES.forEach(function (fila) {
+    var tr = document.createElement("tr");
+    var th = document.createElement("th");
+    th.className = "fila";
+    th.textContent = NOMBRE[fila];
+    tr.appendChild(th);
+    NIVELES.forEach(function (col) {
+      var m = D.matriz.filter(function (x) { return x.gemini === col && x.gpt4o === fila; })[0];
+      var td = document.createElement("td");
+      td.className = "celda";
+      var mezcla = Math.round(8 + 0.85 * m.pct_columna);
+      td.style.background = "color-mix(in srgb, var(--s1) " + mezcla + "%, var(--surface))";
+      td.style.color = m.pct_columna > 55 ? "#ffffff" : "var(--ink)";
+      var b = document.createElement("b");
+      b.textContent = num(m.pct_columna, 1) + "%";
+      td.appendChild(b);
+      td.appendChild(document.createTextNode("n = " + entero(m.n)));
+      tr.appendChild(td);
+    });
+    cuerpo.appendChild(tr);
+  });
+
+  if (!window.Plotly) return;
+
+  var CONFIG = { displayModeBar: false, responsive: true, scrollZoom: false };
+  function tok() {
+    var s = getComputedStyle(document.documentElement);
+    var g = function (n) { return s.getPropertyValue(n).trim(); };
+    return { surface: g("--surface"), ink: g("--ink"), ink2: g("--ink-2"), muted: g("--muted"),
+             grid: g("--grid"), axis: g("--axis"),
+             OPACO: g("--c-opaco"), PARCIAL: g("--c-parcial"), TRANSPARENTE: g("--c-transparente") };
+  }
+  function ancho(id) { return document.getElementById(id).clientWidth; }
+  function base(T, extra) {
+    var l = {
+      paper_bgcolor: T.surface, plot_bgcolor: T.surface,
+      font: { family: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', size: 12, color: T.ink2 },
+      separators: ",.", margin: { l: 56, r: 16, t: 40, b: 48 },
+      hoverlabel: { bgcolor: T.surface, bordercolor: T.axis, font: { color: T.ink, size: 13 } },
+      legend: { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", font: { color: T.ink2, size: 12 } },
+      dragmode: false
+    };
+    for (var k in extra) l[k] = extra[k];
+    return l;
+  }
+  function eje(T, extra) {
+    var a = { gridcolor: T.grid, linecolor: T.axis, zeroline: false, fixedrange: true,
+              tickfont: { color: T.muted }, title: { font: { color: T.ink2, size: 12 } } };
+    for (var k in extra) { if (k === "title") a.title.text = extra[k]; else a[k] = extra[k]; }
+    return a;
+  }
+
+  // Figura 1: palabras por categoría y modelo ----------------------------------
+  function figPalabras(T) {
+    var MODELOS = [{ k: "Gemini", e: "Gemini 2.5 Flash Lite" }, { k: "GPT-4o", e: "GPT-4o" }];
+    var estrecho = ancho("fig-palabras") < 560;
+    var trazas = [], shapes = [], notas = [];
+    var lay = base(T, {
+      height: estrecho ? 620 : 640, showlegend: false, bargap: 0.08,
+      margin: { l: 48, r: estrecho ? 8 : 16, t: 36, b: 52 },
+      grid: { rows: 3, columns: 2, pattern: "independent", roworder: "top to bottom",
+              xgap: 0.08, ygap: 0.12 }
+    });
+    NIVELES.forEach(function (nivel, f) {
+      MODELOS.forEach(function (mod, c) {
+        var i = f * 2 + c + 1;
+        var sx = i === 1 ? "" : String(i);
+        var serie = D.histogramas.filter(function (h) { return h.modelo === mod.k && h.nivel === nivel; });
+        trazas.push({
+          type: "bar", xaxis: "x" + sx, yaxis: "y" + sx,
+          x: serie.map(function (h) { return h.desde + 1; }),
+          y: serie.map(function (h) { return h.n; }),
+          width: 1.8, marker: { color: T[nivel] },
+          customdata: serie.map(function (h) { return [h.desde, h.desde + 1]; }),
+          hovertemplate: NOMBRE[nivel] + ", " + mod.e + "<br>%{customdata[0]} y %{customdata[1]} palabras: %{y:,} registros<extra></extra>"
+        });
+        lay["xaxis" + sx] = eje(T, { range: [0, 100], tickvals: estrecho ? [0, 50] : [0, 20, 40, 60, 80, 100], showgrid: false,
+          title: f === 2 ? "Número de palabras" : "" });
+        lay["yaxis" + sx] = eje(T, { rangemode: "tozero", nticks: 4, tickformat: ",d",
+          title: c === 0 ? NOMBRE[nivel] : "" });
+        var md = D.medianas.filter(function (m) { return m.modelo === mod.k && m.nivel === nivel; })[0];
+        shapes.push({ type: "line", xref: "x" + sx, yref: "y" + sx + " domain",
+          x0: md.mediana, x1: md.mediana, y0: 0, y1: 1, line: { color: T.ink, width: 1.5, dash: "dash" } });
+        notas.push({ xref: "x" + sx, yref: "y" + sx + " domain", x: md.mediana, y: 1,
+          xanchor: "left", yanchor: "top", xshift: 4, showarrow: false,
+          text: "<b>Md = " + md.mediana + "</b>", font: { size: 11, color: T.ink } });
+        if (f === 0) notas.push({ xref: "x" + sx + " domain", yref: "y" + sx + " domain", x: 0.5, y: 1.04,
+          xanchor: "center", yanchor: "bottom", showarrow: false, text: "<b>" + mod.e + "</b>",
+          font: { size: 13, color: T.ink } });
+      });
+    });
+    lay.shapes = shapes;
+    lay.annotations = notas;
+    Plotly.react("fig-palabras", trazas, lay, CONFIG);
+  }
+
+  // Figura 3: acuerdo según el largo -------------------------------------------
+  function figAcuerdo(T) {
+    var TRAMOS = ["1-5", "6-10", "11-20", "21-35", "36-50", "51+"];
+    var GUION = { OPACO: "solid", PARCIAL: "dash", TRANSPARENTE: "dot" };
+    var SIMBOLO = { OPACO: "circle", PARCIAL: "triangle-up", TRANSPARENTE: "square" };
+    var trazas = NIVELES.map(function (nivel) {
+      var serie = TRAMOS.map(function (t) {
+        return D.acuerdo.filter(function (a) { return a.tramo === t && a.nivel_gemini === nivel; })[0];
+      });
+      return {
+        type: "scatter", mode: "lines+markers", name: NOMBRE[nivel],
+        x: TRAMOS, y: serie.map(function (a) { return a.pct_acuerdo; }),
+        line: { color: T[nivel], width: 2.5, dash: GUION[nivel] },
+        marker: { color: T[nivel], symbol: SIMBOLO[nivel],
+                  size: serie.map(function (a) { return 7 + 0.6 * Math.sqrt(a.n); }),
+                  line: { width: 0 } },
+        customdata: serie.map(function (a) { return a.n; }),
+        hovertemplate: NOMBRE[nivel] + " según Gemini, %{x} palabras<br>Acuerdo: %{y:.1f}%<br>%{customdata:,} registros<extra></extra>"
+      };
+    });
+    var lay = base(T, {
+      height: 420,
+      legend: { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom",
+                itemsizing: "constant", font: { color: T.ink2, size: 12 } },
+      xaxis: eje(T, { title: "Número de palabras de la materia", type: "category", showgrid: false }),
+      yaxis: eje(T, { title: "% de acuerdo entre modelos", range: [0, 105], ticksuffix: "%", dtick: 25 }),
+      shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 80, y1: 80,
+                 line: { color: T.axis, width: 1.5, dash: "dash" } }],
+      annotations: [{ xref: "paper", x: 1, y: 80, xanchor: "right", yanchor: "bottom",
+                      showarrow: false, text: "80%", font: { size: 11, color: T.muted } }]
+    });
+    Plotly.react("fig-acuerdo", trazas, lay, CONFIG);
+  }
+
+  function dibujar() { var T = tok(); figPalabras(T); figAcuerdo(T); }
+  dibujar();
+
+  var oscuro = window.matchMedia("(prefers-color-scheme: dark)");
+  if (oscuro.addEventListener) oscuro.addEventListener("change", dibujar);
+  var pendiente;
+  window.addEventListener("resize", function () {
+    clearTimeout(pendiente);
+    pendiente = setTimeout(dibujar, 200);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Copiar este archivo como .Renviron (en la raíz del proyecto) y poner las claves.
+# .Renviron no se sube al repositorio.
+GEMINI_API_KEY=pegar-aqui-la-clave-de-gemini
+OPENAI_API_KEY=pegar-aqui-la-clave-de-openai
